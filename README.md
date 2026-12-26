@@ -16,8 +16,8 @@ Play on a local [Project Crystal](https://github.com/Project-Crystal-Server) ser
 Run these commands in Terminal. The first build downloads the pinned Vana source and Cargo dependencies and can take several minutes.
 
 ```sh
-git clone https://github.com/bredfrown/vana-crystal-mac.git
-cd vana-crystal-mac
+git clone https://github.com/bredfrown/Vana-Crystal-Server.git
+cd Vana-Crystal-Server
 bash build.sh
 ```
 
