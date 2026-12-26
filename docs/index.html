@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vana Crystal World · Mac setup guide</title>
+<meta name="description" content="Build Vana Client for Apple Silicon, check your FFXI files offline and connect to a local Project Crystal server.">
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:90px}body{margin:0;background:#f7f9fb;color:#182e40;font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:#056562;text-underline-offset:4px}a:hover{text-decoration-thickness:2px}header{background:#0e2235;color:white;position:sticky;top:0;z-index:2}header div,main,footer{max-width:1100px;margin:auto;padding:0 32px}header div{display:flex;align-items:center;gap:12px;height:68px}header a{color:#a6eee2;margin-left:auto;font-size:15px}header b{letter-spacing:-.4px}.mark{width:22px;height:22px;border:2px solid #61ddcd;transform:rotate(45deg);border-radius:4px;box-shadow:inset 0 0 0 3px #0e2235;background:#61ddcd;margin:0 5px 0 2px}main{display:grid;grid-template-columns:210px minmax(0,1fr);gap:62px;padding-top:56px}nav{align-self:start;position:sticky;top:110px;font-size:15px}nav a{display:block;padding:7px 14px;color:#475d70;text-decoration:none;border-left:2px solid #d6e0e6}nav a:hover,nav a.active{border-color:#088475;background:#e2f2ee;color:#035c51}article{min-width:0}small{display:block;letter-spacing:.13em;font-size:12px;font-weight:700;text-transform:uppercase;color:#097365;margin-bottom:12px}h1,h2,h3{line-height:1.16;letter-spacing:-.035em;margin:0 0 16px}h1{font-size:clamp(38px,5vw,58px);max-width:680px}h2{font-size:30px}h3{font-size:20px;margin:24px 0 8px}p{margin:10px 0 18px}.intro{font-size:20px;color:#455c70;line-height:1.5}section{padding:36px 0 24px;border-bottom:1px solid #d6e0e6}section:first-child{padding-top:0}ol,ul{padding-left:24px}li{margin:9px 0}li::marker{color:#08756b;font-weight:700}aside{border-left:4px solid #be792b;background:#fff3dc;padding:16px 20px;border-radius:0 10px 10px 0;color:#624216;margin:20px 0}code{font: .89em/1.65 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;background:#e6edf1;padding:2px 5px;border-radius:4px}pre{position:relative;padding:18px 76px 18px 18px;background:#10273b;color:#ecf6ff;border-radius:12px;white-space:pre-wrap;line-height:1.45}pre code{background:none;padding:0;font-size:14px}button{cursor:pointer;border:1px solid #52677b;border-radius:7px;background:#1a394f;color:#b3f4e8;font:600 13px system-ui;padding:7px 10px;position:absolute;right:10px;top:12px}button:hover{background:#28526b}details{border-top:1px solid #d6e0e6;padding:14px 0}summary{font-weight:600;cursor:pointer}details p{margin-bottom:0}footer{padding-top:32px;padding-bottom:60px;font-size:14px;color:#4b6376}label{display:block;padding:6px 0;cursor:pointer}input{accent-color:#097365;width:17px;height:17px;vertical-align:middle;margin-right:10px}
+@media(max-width:800px){main{display:block;padding-top:22px}header div,main,footer{padding-left:20px;padding-right:20px}nav{position:static;display:flex;gap:6px;flex-wrap:wrap;margin-bottom:28px}nav small{display:none}nav a{border:0;background:#e6edf1;border-radius:6px;padding:4px 9px;font-size:14px}header div{height:60px;font-size:16px}h2{font-size:26px}pre{padding:52px 15px 15px}button{top:9px}body{font-size:16px}}
+@media print{header,nav,button{display:none}main{display:block}details>*{display:block}pre{color:black;background:white}}
+</style>
+</head>
+<body>
+<header><div><span class="mark" aria-hidden="true"></span><b>Vana Crystal World</b><a href="https://github.com/bredfrown/Vana-Crystal-Server">GitHub ↗</a></div></header>
+<main>
+<nav aria-label="Guide sections"><small>Mac setup guide</small>
+<a href="#start" class="active">Before you start</a>
+<a href="#build">01 · Build the app</a>
+<a href="#files">02 · Game files</a>
+<a href="#preview">03 · Offline preview</a>
+<a href="#login">04 · First login</a>
+<a href="#play">05 · Play &amp; log out</a>
+<a href="#help">Troubleshooting</a>
+<a href="#technical">Compatibility</a>
+</nav>
+<article>
+<section id="start">
+<small>Apple Silicon &nbsp; / &nbsp; Experimental</small>
+<h1>Play on your local Crystal server from a Mac</h1>
+<p class="intro">Build Vana Client, check the graphics in Qufim Island and sign in with an existing Project Crystal character. Vana runs natively on Metal without Wine or PCSX2.</p>
+<h3>What you’ll need</h3>
+<ul><li>An Apple Silicon Mac running macOS 13 or newer, internet access and room for the PC game files and a Rust build.</li>
+<li>The official FFXI PC game data, including expansions. You can install it in step 2. PS2 data alone won’t work.</li>
+<li>For live play, a working <a href="https://github.com/Project-Crystal-Server">Project Crystal server</a> on this same Mac and a local PlayOnline account with a linked character. This project supplies the client only.</li></ul>
+<aside><strong>Protect your character.</strong> The preview uses a simulated character. The first live test can save position, playtime and effects. Use a disposable character or verify you can restore a current server backup before signing in.</aside>
+</section>
+<section id="build">
+<small>Step 01</small><h2>Build the Mac app</h2>
+<p>Open Terminal with Spotlight. If you don’t already have Apple’s developer tools, run the command below and finish the installer.</p>
+<pre><code>xcode-select --install</code></pre>
+<p>Install stable Rust from <a href="https://rustup.rs/">rustup.rs</a>. Reopen Terminal and check the tools. The first command should print <code>arm64</code>. The rest should each print a version.</p>
+<pre><code>uname -m
+git --version
+swiftc --version
+python3 --version
+cargo --version</code></pre>
+<p>Choose a folder where you keep projects and run the following commands once. The build downloads a specific version of Vana and its dependencies. It may take several minutes.</p>
+<pre><code>git clone https://github.com/bredfrown/Vana-Crystal-Server.git
+cd Vana-Crystal-Server
+bash build.sh</code></pre>
+<p>Look for <strong>Built dist/Vana Crystal World.app</strong>. Keep this Terminal window open for the remaining commands. If you reopen Terminal, type <code>cd</code> followed by a space, drag the repository folder into Terminal and press Return.</p>
+</section>
+<section id="files">
+<small>Step 02</small><h2>Choose one way to set up game files</h2>
+<h3>Starting fresh</h3>
+<p>Open Vana’s installer with this command. Follow the installation prompts, let the download and patching finish, then close the ordinary Vana login window. You’ll use the Crystal launcher in step 4.</p>
+<pre><code>bash setup.sh install</code></pre>
+<h3>Already have a patched Vana installation?</h3>
+<p>Use the existing folder named <code>FINAL FANTASY XI</code> containing <code>VTABLE.DAT</code> and Vana’s patch data. Replace the example path below. You can also type <code>bash setup.sh</code> followed by a space and drag the folder from Finder into Terminal.</p>
+<pre><code>bash setup.sh "/path/to/FINAL FANTASY XI"</code></pre>
+<p>The script keeps the launcher’s settings in <code>~/Library/Application Support/Vana Crystal World/config.json</code>. Keep that file private.</p>
+</section>
+<section id="preview">
+<small>Step 03</small><h2>Check rendering without signing in</h2>
+<pre><code>bash setup.sh preview</code></pre>
+<p>A character named <strong>Preview</strong> should appear in snowy Qufim Island. The window closes automatically and saves <code>dist/preview.png</code>. The simulated server sends only enough data to test the scene, so “Downloading data” can remain visible.</p>
+<p>No Crystal server or password is needed. If the scene doesn’t load, <a href="#help">fix the preview</a> before trying your account.</p>
+</section>
+<section id="login">
+<small>Step 04</small><h2>Run a short live test</h2>
+<p>Check each item before opening the launcher. These reminders stay in this tab only.</p>
+<label><input type="checkbox">I have a test character or a verified backup.</label>
+<label><input type="checkbox">Crystal’s services are ready on this Mac.</label>
+<label><input type="checkbox">I’m signed out on PS2 and other devices.</label>
+<pre><code>open "dist/Vana Crystal World.app"</code></pre>
+<ol><li>Enter the eight-character <strong>local Crystal PlayOnline ID</strong> and password in the app. Avoid using Square Enix credentials. Click <strong>View characters</strong>.</li>
+<li>Check the name, job, world and zone. Stop if something looks wrong. Select your character and re-enter the password. The launcher clears the field after each request.</li>
+<li>Click <strong>Test entry</strong>. Keep both windows open and stay still. After the player model loads, the client waits six seconds and requests a normal logout when outside an event. Allow time for the server countdown.</li>
+<li>Wait for <strong>World rendered and Crystal confirmed logout.</strong> The launcher should now show <strong>Play</strong>. If the test stalls, check the troubleshooting notes before retrying.</li></ol>
+</section>
+<section id="play">
+<small>Step 05</small><h2>Play and switch devices</h2>
+<p>Re-enter your password and choose <strong>Play</strong> for a regular session. Reopening the launcher or changing your selection requires another entry test.</p>
+<h3>Make the interface easier to read</h3>
+<p>In classic mode, go to <strong>Config → Settings → Screen → Menu Size</strong>. A smaller menu resolution makes text larger. Try 80% of the window dimensions for roughly 25% larger text. In modern mode, use <strong>Settings → Client → Interface Size</strong>.</p>
+<h3>Returning to PS2</h3>
+<p>Use <code>/logout</code> in game. Wait until Crystal shows your character offline before using another device. Avoid overlapping sessions. A physical PS2 handoff still needs testing.</p>
+</section>
+<section id="help"><small>Support</small><h2>Troubleshooting</h2>
+<details><summary>Terminal says “command not found” or reports x86_64</summary><p>Check the missing tool in step 1. Reopen Terminal after installing Rust. If the Mac has Apple Silicon, use a native Terminal window with Rosetta disabled for Terminal.</p></details>
+<details><summary>Setup says the config points elsewhere</summary><p>Quit Vana. In Finder, press Shift–Command–G and paste <code>~/Library/Application Support/Vana Crystal World/</code>. Rename only <code>config.json</code> to <code>config.backup.json</code> to keep the old settings, then repeat step 2. Leave the game folder intact.</p></details>
+<details><summary>Preview fails or reports missing game data</summary><p>Wait for installation and patching to finish. Verify the folder name and VTABLE.DAT. A partial installation, console data or a PC folder missing Vana’s patch files won’t pass the checks. For a fresh installation, rerun <code>bash setup.sh install</code> to reopen setup.</p></details>
+<details><summary>Chat sign-in fails or the character is missing</summary><p>Check POLAuth first, then POLProfile and the lobby. Verify you used the local account. A saved console login may use a different password. Stop if the row is disabled. Don’t delete, recreate or relink the character to get past an error.</p></details>
+<details><summary>The character appears but logout never finishes</summary><p>Movement can cancel logout. Finish any in-game event, stand still and use <code>/logout</code> once if no countdown is active. If the connection drops, check the server’s online list and wait for the session to clear before reconnecting.</p></details>
+<details><summary>How do I update?</summary><p>Quit the app and open Terminal in the repository folder. Keep local edits backed up. Run the following commands and repeat the offline preview before signing in.</p>
+<pre><code>git pull --ff-only
+bash build.sh
+bash setup.sh preview</code></pre></details>
+<p>Still stuck? <a href="https://github.com/bredfrown/Vana-Crystal-Server/issues">Open an issue</a> with your macOS version, server version, failing step and redacted error. Leave out IDs, passwords, raw logs, configs, game files and backups.</p>
+</section>
+<section id="technical"><small>Reference</small><h2>Compatibility</h2>
+<p>Tested with an M5 Max, Rust 1.101.0, <a href="https://github.com/lenonk/vana-client/tree/ab8de010c8f0f95a57ec4c6fc1f2f133661909a7">Vana 1.0.17</a> and PC data 30261204_0. Live testing covered sign-in, selection, Qufim rendering and logout. Combat, zone transfers and long sessions remain experimental.</p>
+<p>The launcher expects local TCP ports 51240, 51220, 54001 and 54002 for chat, profile, lobby and search, plus UDP 54230 for the map. You don’t need to forward ports for local play. The pilot supports starting zone IDs 1–255 and requires a PC version stamp of 30260904_1 or later.</p>
+<a href="#start">Back to the top ↑</a></section>
+</article></main>
+<footer>Unofficial community project · Built on <a href="https://github.com/lenonk/vana-client">Vana Client</a> · Independent of Square Enix and Project Crystal</footer>
+<script>
+for(const pre of document.querySelectorAll('pre')){
+ const b=document.createElement('button')
+ b.type='button'
+ b.textContent='Copy'
+ b.setAttribute('aria-live','polite')
+ b.onclick=async()=>{
+  const code=pre.querySelector('code')
+  try{await navigator.clipboard.writeText(code.textContent);b.textContent='Copied'}
+  catch{const range=document.createRange();range.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);b.textContent='⌘C'}
+  setTimeout(()=>b.textContent='Copy',2000)
+ }
+ pre.append(b)
+}
+const sections=[...document.querySelectorAll('section')]
+function current(){
+ const active=window.scrollY+innerHeight>=document.documentElement.scrollHeight-2?sections.at(-1):sections.filter(s=>s.getBoundingClientRect().top<140).at(-1)||sections[0]
+ for(const a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+active.id)
+}
+addEventListener('scroll',current,{passive:true})
+current()
+</script>
+</body></html>

@@ -1,5 +1,7 @@
 # Vana Crystal World
 
+**[Read the step-by-step Mac setup guide →](https://bredfrown.github.io/Vana-Crystal-Server/)**
+
 Play on a local [Project Crystal](https://github.com/Project-Crystal-Server) server from an Apple Silicon Mac. This unofficial launcher adds Crystal sign-in, character selection and world entry to [Vana Client](https://github.com/lenonk/vana-client). The client runs natively on Metal. No PCSX2 or Wine is needed.
 
 **Experimental.** Live testing on an M5 Max reached Qufim Island with an existing linked character, rendered the player and terrain, and completed server-confirmed logout. Combat, zoning, long sessions and returning to a physical PS2 still need testing. A live test can save changes even if you stand still. Use a disposable character or verify a restorable server backup first.
