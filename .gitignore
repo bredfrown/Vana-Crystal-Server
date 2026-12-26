@@ -1,0 +1,10 @@
+.build/
+dist/
+*.app/
+*.json
+*.log
+*.png
+*.DAT
+*.dll
+.env*
+.DS_Store

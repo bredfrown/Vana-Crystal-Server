@@ -1,0 +1,356 @@
+diff --git a/crates/vana-client/src/client/mod.rs b/crates/vana-client/src/client/mod.rs
+index 94c6154..e070b64 100644
+--- a/crates/vana-client/src/client/mod.rs
++++ b/crates/vana-client/src/client/mod.rs
+@@ -9053,6 +9053,11 @@ struct Gfx {
+ /// Scripted run for testing: log in, pick a character, optionally walk, screenshot, log out.
+ #[derive(Default)]
+ pub struct Drive {
++    pub(crate) crystal: Option<crate::crystal::Entry>,
++    pub(crate) preview: bool,
++    pub(crate) crystal_live: bool,
++    pub(crate) crystal_check: bool,
++    pub(crate) crystal_rendered: bool,
+     pub login: Option<(String, String)>,
+     pub character: Option<String>,
+     pub walk_secs: f32,
+@@ -9483,7 +9488,9 @@ fn forward_from_dir(dir: u8) -> Vec3 {
+ impl App {
+     pub fn new(mut cfg: Config, drive: Drive) -> Self {
+         // A test drive types its account (never saved over the user's, see login()).
+-        if let Some((user, _)) = &drive.login {
++        if drive.crystal.is_none()
++            && let Some((user, _)) = &drive.login
++        {
+             cfg.username = user.clone();
+         }
+         let frame_limit = cfg.frame_limit();
+@@ -9958,6 +9965,17 @@ impl App {
+     /// Back to the login screen. The world entry (or the world) left the lobby faded out, so the fade starts over;
+     /// an error waits in the OK window.
+     fn back_to_login(&mut self, error: bool) {
++        if self.drive.crystal_live {
++            self.exit_requested = true;
++            let result = if error {
++                serde_json::json!({"error":"Crystal disconnected. Check the map service and wait for the session to clear."})
++            } else if self.drive.crystal_rendered {
++                serde_json::json!({"message":"World rendered and Crystal confirmed logout."})
++            } else {
++                serde_json::json!({"error":"Session ended before the character finished rendering."})
++            };
++            println!("{result}");
++        }
+         if let Phase::World(w) = &mut self.phase {
+             // The world's effect voices go with it; dropped unsent, the loops played on in the lobby.
+             w.effects.stop_sounds();
+@@ -10743,6 +10761,14 @@ impl App {
+                     self.select_ui.focus = select::Focus::Ok(gu.lobby_msg(8, 0x83, ""), Box::new(select::Focus::List));
+                 }
+             }
++            Task::Selected(Err(e)) if self.drive.crystal_live => {
++                let code = crate::net::lobby::failure_code(&e);
++                println!(
++                    "{}",
++                    serde_json::json!({"error":format!("Crystal selection failed ({code}). Check the profile and lobby.")})
++                );
++                self.exit_requested = true;
++            }
+             Task::Selected(Ok(login)) => {
+                 self.backdrop = None;
+                 // The login's game files before anything of the world is read from them (a lobby mod may play from the
+@@ -10754,7 +10780,12 @@ impl App {
+                     &std::fs::read(crate::dat::ffximain(&self.cfg.ffxi_dir())).unwrap_or_default(),
+                 ) {
+                     Ok(codec) => {
+-                        let net = net::spawn(login.clone(), self.cfg.username.clone(), codec, self.cfg.gm_window);
++                        let account = if self.drive.crystal_live || self.drive.preview {
++                            self.drive.login.as_ref().map(|v| v.0.clone()).unwrap_or_default()
++                        } else {
++                            self.cfg.username.clone()
++                        };
++                        let net = net::spawn(login.clone(), account, codec, self.cfg.gm_window);
+                         self.status = format!("Connecting to {}:{}...", login.map.0, login.map.1);
+                         let features = if let Phase::Characters { features, .. } = &self.phase { *features } else { 0 };
+                         let pol = login.lsb.map(|(account, hash)| crate::net::profile::Cred {
+@@ -18200,6 +18231,34 @@ impl App {
+ 
+     /// Advances a scripted run; returns true once the screenshot should be taken this frame.
+     fn step_drive(&mut self) -> bool {
++        if let Some(entry) = self.drive.crystal.take() {
++            self.drive.started = true;
++            match entry {
++                crate::crystal::Entry::Preview(login) => self.handle_task(Task::Selected(Ok(login))),
++                crate::crystal::Entry::Live(mut lobby, character) => {
++                    let expansions = lobby.expansions;
++                    let features = lobby.features;
++                    self.phase = Phase::Characters {
++                        lobby: None,
++                        chars: vec![character.clone()],
++                        selected: Some(0),
++                        new_name: String::new(),
++                        race: 0,
++                        face: 0,
++                        size: 1,
++                        job: 0,
++                        nation: 0,
++                        screen: LobbyScreen::Run,
++                        menu: 0,
++                        confirm: None,
++                        expansions,
++                        features,
++                    };
++                    self.spawn(move || Task::Selected(lobby.crystal_select(&character)));
++                }
++            }
++            return false;
++        }
+         if self.busy {
+             return false;
+         }
+@@ -18258,6 +18317,20 @@ impl App {
+                 }
+             }
+             Phase::World(world) if world.renderer.is_some() && world.zone_uploading.is_none() => {
++                if self.drive.crystal_live && world.my_init_done && !self.drive.crystal_rendered {
++                    self.drive.crystal_rendered = true;
++                    self.drive.zone_ready_at = Some(Instant::now());
++                }
++                if self.drive.crystal_check
++                    && self.drive.crystal_rendered
++                    && self.drive.zone_ready_at.is_some_and(|t| t.elapsed().as_secs() >= 6)
++                    && !world.logging_out
++                    && !event::active(world)
++                {
++                    world.logging_out = true;
++                    world.shutdown = true;
++                    let _ = world.net.commands.send(NetCommand::Logout { mode: 3, kind: 3 });
++                }
+                 // Test runs end with "/shutdown on" (0x0E7 mode 3, kind 3); the server refuses it in an event, so once that is over.
+                 if self.drive.quit && drive_done && !world.logging_out && !event::active(world) {
+                     world.logging_out = true;
+@@ -19979,6 +20052,9 @@ impl App {
+                 game_shot.then_some([512, 382]),
+                 full.as_deref(),
+             );
++            if self.drive.preview && self.drive.shot_taken {
++                self.exit_requested = true;
++            }
+             match &saved {
+                 Err(e) => log::error!("screenshot failed: {e:#}"),
+                 Ok(()) => log::info!("screenshot written to {}", path.display()),
+@@ -22568,7 +22644,9 @@ pub fn run(cfg: Config, drive: Drive) -> Result<()> {
+     {
+         log::warn!("installing the client copy: {e:#}");
+     }
+-    crate::patch::adopt_old_ffximain(&cfg.ffxi_dir());
++    if drive.crystal.is_none() {
++        crate::patch::adopt_old_ffximain(&cfg.ffxi_dir());
++    }
+     let event_loop = EventLoop::new()?;
+     let mut app = App::new(cfg, drive);
+     event_loop.run_app(&mut app)?;
+diff --git a/crates/vana-client/src/main.rs b/crates/vana-client/src/main.rs
+index dc97f21..314b02d 100644
+--- a/crates/vana-client/src/main.rs
++++ b/crates/vana-client/src/main.rs
+@@ -8,6 +8,7 @@ mod clothshot;
+ mod combatshot;
+ mod config;
+ mod creatorshot;
++mod crystal;
+ mod dat;
+ mod dialogshot;
+ mod event_vm;
+@@ -94,6 +95,15 @@ enum CatalogueCmd {
+ 
+ #[derive(Subcommand)]
+ enum Cmd {
++    /// Local Project Crystal roster. The Mac window supplies credentials over a private pipe.
++    CrystalRoster,
++    /// Render a synthetic zone-in over loopback without signing in.
++    CrystalPreview {
++        #[arg(long)]
++        out: PathBuf,
++    },
++    /// Enter a validated local Crystal world from the Mac launcher.
++    CrystalWorld,
+     /// Install the game data from FFXIFullSetup_US.part1.exe (or an extracted copy).
+     Install {
+         source: PathBuf,
+@@ -1321,6 +1331,13 @@ fn main() -> Result<()> {
+         windows_sys::Win32::System::Console::AttachConsole(windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS);
+     }
+     let cli = Cli::parse();
++    if matches!(cli.cmd, Some(Cmd::CrystalWorld)) {
++        return crystal::world();
++    }
++    // Keep protocol diagnostics and credentials out of the normal client logs.
++    if matches!(cli.cmd, Some(Cmd::CrystalRoster)) {
++        return crystal::run();
++    }
+     // The client also logs to a file (the last run's kept as .prev), its effect lines included for now; Windows logs
+     // every command (a GUI exe started without a console loses stderr). The offscreen tools leave the file alone.
+     let client = matches!(cli.cmd, None | Some(Cmd::Play { .. }));
+@@ -1353,6 +1370,8 @@ fn main() -> Result<()> {
+         return client::run(config::Config::load(), client::Drive::default());
+     };
+     match cmd {
++        Cmd::CrystalRoster | Cmd::CrystalWorld => unreachable!(),
++        Cmd::CrystalPreview { out } => crystal::preview(out),
+         Cmd::Play { credentials, character, walk, goto, screenshot, after, quit, input, chase } => {
+             let goto: Vec<(f32, f32)> = goto
+                 .unwrap_or_default()
+diff --git a/crates/vana-client/src/net/lobby.rs b/crates/vana-client/src/net/lobby.rs
+index 2d5eef4..5066c21 100644
+--- a/crates/vana-client/src/net/lobby.rs
++++ b/crates/vana-client/src/net/lobby.rs
+@@ -891,6 +891,35 @@ impl Lobby {
+         pol.profile.unlinked(ch.content_id, world_key(rec))
+     }
+ 
++    /// The local roster never advances to selection or link registration.
++    pub fn crystal_rows(&mut self, tables: &super::pol::polpro::Tables) -> Result<Vec<crate::crystal::Row>> {
++        let chars = self.characters()?;
++        let worlds = self.worlds()?;
++        Ok(crate::crystal::rows(&chars, &self.records, &worlds, tables))
++    }
++
++    pub fn crystal_character(&self, name: &str, world: &str) -> Option<Character> {
++        self.records.iter().map(|r| parse_char(r)).find(|c| c.name == name && c.world == world)
++    }
++
++    /// Local Crystal only. Do not create a profile link or follow the console LAN address.
++    pub fn crystal_select(&mut self, ch: &Character) -> Result<MapLogin> {
++        let pol = self.pol.as_ref().context("missing Crystal profile")?;
++        let rec = self.record(ch.content_id).context("missing Crystal record")?;
++        let table = pol.crystal_tables();
++        let i = table.find(world_key(rec), ch.content_id).context("missing Crystal link")?;
++        if !table.entries[i].linked || self.registers(ch) || ch.rename_required || ch.status != 1 {
++            bail!("unavailable Crystal character");
++        }
++        let mut login = self.select(ch)?;
++        if login.map.1 != 54230 || login.search.1 != 54002 {
++            bail!("unexpected Crystal map or search port");
++        }
++        login.map.0 = Ipv4Addr::LOCALHOST;
++        login.search.0 = Ipv4Addr::LOCALHOST;
++        Ok(login)
++    }
++
+     /// Picks a character; the lobby answers with where its zone runs.
+     pub fn select(&mut self, ch: &Character) -> Result<MapLogin> {
+         // With no list held (the 0x20's count 0, data +0x144) retail still asks, from an empty slot, and fails once
+diff --git a/crates/vana-client/src/net/pol/chat.rs b/crates/vana-client/src/net/pol/chat.rs
+index 20e2bab..ce02b1a 100644
+--- a/crates/vana-client/src/net/pol/chat.rs
++++ b/crates/vana-client/src/net/pol/chat.rs
+@@ -505,7 +505,7 @@ impl Chat {
+ 
+     /// Signs the PlayOnline ID in: greeting, USER with the client modulus, the 300 key, NICK, the routing 300 and 422,
+     /// then the profile-available NOTICE.
+-    pub fn sign_in(host: &str, port: u16, pol_id: &str, pol_password: &str) -> Result<Self> {
++    pub fn sign_in(host: &str, port: u16, pol_id: &str, pol_password: &str, allow_redirect: bool) -> Result<Self> {
+         let key = RsaKey::generate()?;
+         let mut target = (host.to_string(), port);
+         let mut redirected = false;
+@@ -525,7 +525,8 @@ impl Chat {
+             }
+             // A redirect, once (chat state 3).
+             let to = Ipv4Addr::new(blob[8], blob[9], blob[10], blob[11]);
+-            if !to.is_unspecified() && !redirected {
++            // Local Crystal advertises its LAN interface even on a working loopback connection.
++            if allow_redirect && !to.is_unspecified() && !redirected {
+                 let p = u16::from_be_bytes([blob[12], blob[13]]);
+                 target = (to.to_string(), if p == 0 { PORT } else { p });
+                 redirected = true;
+@@ -658,6 +659,36 @@ impl Chat {
+ mod tests {
+     use super::*;
+ 
++    /// Exercise the real local greeting and USER exchange. Stop before sending NICK.
++    #[test]
++    #[ignore = "requires a running local Crystal POLAuth"]
++    fn local_crystal_greeting() {
++        assert!(nick_line("!", &[], "").is_none());
++        let result = Chat::sign_in("127.0.0.1", PORT, "!", "", false);
++        assert_eq!(result.err().unwrap().to_string(), "a PlayOnline ID is four letters and four digits");
++    }
++
++    #[test]
++    fn crystal_keeps_the_original_socket_for_an_advertised_lan_address() {
++        use std::net::TcpListener;
++        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++        let port = listener.local_addr().unwrap().port();
++        let service = std::thread::spawn(move || {
++            let (mut stream, _) = listener.accept().unwrap();
++            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
++            let mut init = [0u8; 64];
++            init[8..12].copy_from_slice(&[192, 0, 2, 1]);
++            init[12..14].copy_from_slice(&PORT.to_be_bytes());
++            stream.write_all(&Chat::frame(&format!(":local 300 * {}", b32_encode(&init)))).unwrap();
++            let line = Chat::read_plain(&mut stream, &mut Vec::new()).unwrap();
++            assert!(line.starts_with(b"USER "));
++            stream.write_all(&Chat::frame(":local 464 * :test refusal")).unwrap();
++        });
++        let result = Chat::sign_in("127.0.0.1", port, "TEST0000", "fixture", false);
++        service.join().unwrap();
++        assert!(result.err().unwrap().to_string().contains("incorrect"));
++    }
++
+     fn h(s: &str) -> Vec<u8> {
+         hex::decode(s).unwrap()
+     }
+diff --git a/crates/vana-client/src/net/pol/mod.rs b/crates/vana-client/src/net/pol/mod.rs
+index 67f057a..5b8cd31 100644
+--- a/crates/vana-client/src/net/pol/mod.rs
++++ b/crates/vana-client/src/net/pol/mod.rs
+@@ -159,6 +159,10 @@ pub struct Pol {
+ }
+ 
+ impl Pol {
++    pub fn crystal_tables(&self) -> &polpro::Tables {
++        &self.profile.tables
++    }
++
+     /// The link the game keeps: the chat answers the server's PINGs until the session ends.
+     pub fn into_link(self) -> Link {
+         let sock = self.chat.socket();
+@@ -228,7 +232,19 @@ pub fn sign_in(c: &Credentials) -> Result<(Session, Pol)> {
+ /// `(handle, -2, 1, 2, 0, -2)`;
+ /// then FFXiMain's `(-2, -1, 0, -2, -1, 1)`, whose reply makes the lobby's session.
+ pub fn sign_in_at(c: &Credentials, servers: &Servers) -> Result<(Session, Pol)> {
+-    let chat = chat::Chat::sign_in(&servers.chat.0, servers.chat.1, &c.pol_id, &c.pol_password)?;
++    sign_in_inner(c, servers, false)
++}
++
++/// Local Crystal needs only its own member login. Keep all three services on this Mac.
++pub fn crystal_login(c: &Credentials) -> Result<(Session, Pol)> {
++    let servers =
++        Servers { chat: ("127.0.0.1".into(), chat::PORT), profile: Some(([127, 0, 0, 1], polpro::PORT).into()) };
++    sign_in_inner(c, &servers, true)
++}
++
++fn sign_in_inner(c: &Credentials, servers: &Servers, crystal: bool) -> Result<(Session, Pol)> {
++    let chat = chat::Chat::sign_in(&servers.chat.0, servers.chat.1, &c.pol_id, &c.pol_password, !crystal)
++        .context("PlayOnline chat sign-in")?;
+     log::info!("PlayOnline: chat signed in, profile host {}", polpro::host(chat.host_byte));
+     let member = polpro::Member {
+         pol_id: c.pol_id.clone(),
+@@ -251,11 +267,15 @@ pub fn sign_in_at(c: &Credentials, servers: &Servers) -> Result<(Session, Pol)>
+     p.load_status()?;
+     // app.dll's LoadMyStatus handler (0x102df51e in the 2026-09-28 build) asks for the friend list (2/3), the handle and character lists and
+     // the group list (7/c), in that order.
+-    p.read_past(2, 3);
++    if !crystal {
++        p.read_past(2, 3);
++    }
+     let handles = p.transact(0, 9, None, ReplyBody::Records(0x88))?;
+     p.tables.load_handles(&handles[8..].as_chunks::<0x88>().0[..handles[0] as usize]);
+     p.load_characters()?;
+-    p.read_past(7, 0xc);
++    if !crystal {
++        p.read_past(7, 0xc);
++    }
+     // The handle the Viewer plays with: the current one, else the account's first (0/9 records: [0] handle index).
+     let content = if p.status.content >= 0 {
+         p.status.content
